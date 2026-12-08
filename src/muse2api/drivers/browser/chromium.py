@@ -323,8 +323,13 @@ class ChromiumProcess:
             args.insert(1, f"--proxy-server={self.proxy}")
         if self.headless:
             args[1:1] = ["--headless=new", "--disable-gpu"]
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            args.insert(1, "--no-sandbox")
+        # Instabox fork: always disable the Chromium sandbox. Upstream only
+        # adds --no-sandbox for root, but this image runs as non-root user
+        # `muse` inside a container without a usable sandbox (no setuid
+        # helper, unprivileged user namespaces disabled), so Chromium exits
+        # with "No usable sandbox" and the gateway crash-loops. The browser
+        # only drives muse.ai for this deployment.
+        args.insert(1, "--no-sandbox")
         return args
 
     def _clear_profile_locks(self) -> None:
