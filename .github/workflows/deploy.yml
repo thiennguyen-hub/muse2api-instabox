@@ -1,0 +1,78 @@
+# muse2api-instabox - inline build (www222fff/muse2api v0.5.0 @ e316a463)
+# Builds on GitHub Actions, pushes thienn9/muse2api-instabox, triggers Coolify deploy on Instabox.
+# Secrets in THIS repo: DOCKERHUB_USERNAME, DOCKERHUB_TOKEN, COOLIFY_API_TOKEN
+# Coolify app: 7ll0gjroswhn649qwxzp8p7b, image mode, thienn9/muse2api-instabox.
+# Domain: http://muse2api.thienn.io.vn in Coolify (http, not https - Instabox lesson 2026-12-03:
+# https:// adds redirect-to-https, cloudflared forwards http, infinite 302 loop. TLS at Cloudflare edge.)
+name: Build and Deploy muse2api-instabox
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Dockerfile"
+      - "pyproject.toml"
+      - "src/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    outputs:
+      has-dockerhub: ${{ steps.check.outputs.has_dockerhub }}
+      has-coolify: ${{ steps.check.outputs.has_coolify }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check which secrets are set
+        id: check
+        run: |
+          if [ -n "${{ secrets.DOCKERHUB_USERNAME }}" ] && [ -n "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
+            echo "has_dockerhub=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_dockerhub=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "${{ secrets.COOLIFY_API_TOKEN }}" ]; then
+            echo "has_coolify=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_coolify=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        if: steps.check.outputs.has_dockerhub == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: ${{ steps.check.outputs.has_dockerhub == 'true' }}
+          tags: |
+            thienn9/muse2api-instabox:latest
+            thienn9/muse2api-instabox:sha-${{ github.sha }}
+            thienn9/muse2api-instabox:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy:
+    needs: build-and-push
+    if: needs.build-and-push.outputs.has-dockerhub == 'true' && needs.build-and-push.outputs.has-coolify == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Coolify deploy (image mode)
+        run: |
+          RESPONSE=$(curl -sS --fail -X POST "https://server.thienn.io.vn/api/v1/deploy?uuid=7ll0gjroswhn649qwxzp8p7b&force=false" \
+            -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}")
+          echo "$RESPONSE" | grep -q deployment_uuid
