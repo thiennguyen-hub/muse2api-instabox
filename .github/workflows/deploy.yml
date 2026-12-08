@@ -76,3 +76,4 @@ jobs:
           RESPONSE=$(curl -sS --fail -X POST "https://server.thienn.io.vn/api/v1/deploy?uuid=7ll0gjroswhn649qwxzp8p7b&force=false" \
             -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}")
           echo "$RESPONSE" | grep -q deployment_uuid
+# Trigger run 2026-12-08 15:42 +07 - secrets added, rebuild + deploy
